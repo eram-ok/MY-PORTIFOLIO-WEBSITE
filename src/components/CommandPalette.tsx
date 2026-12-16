@@ -2,16 +2,18 @@ import {
   ArrowRight,
   BookOpen,
   Copy,
+  Cpu,
   Download,
   FileText,
   FolderGit2,
+  HelpCircle,
   Moon,
   Search,
   ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ARTICLES, PROJECTS } from '../data/portfolioData';
+import { ARTICLES, FAQ_ITEMS, PROJECTS, SKILL_GROUPS } from '../data/portfolioData';
 import { Article, ProfileData, Project } from '../types/portfolio';
 
 interface CommandPaletteProps {
@@ -20,18 +22,31 @@ interface CommandPaletteProps {
   profile: ProfileData;
   onClose: () => void;
   onToggleTheme: () => void;
+  onNavigateHome: (hash?: string) => void;
   onSelectProject: (project: Project) => void;
   onSelectArticle: (article: Article) => void;
   onOpenResume: () => void;
   onOpenCvAccess: (tab?: 'request' | 'owner') => void;
+  onToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
 interface CommandItem {
   id: string;
   group: string;
   label: string;
+  keywords: string;
   hint: string;
-  icon: 'nav' | 'project' | 'article' | 'theme' | 'resume' | 'download' | 'shield' | 'copy';
+  icon:
+    | 'nav'
+    | 'project'
+    | 'article'
+    | 'skill'
+    | 'faq'
+    | 'theme'
+    | 'resume'
+    | 'download'
+    | 'shield'
+    | 'copy';
   action: () => void;
 }
 
@@ -41,10 +56,12 @@ export function CommandPalette({
   profile,
   onClose,
   onToggleTheme,
+  onNavigateHome,
   onSelectProject,
   onSelectArticle,
   onOpenResume,
   onOpenCvAccess,
+  onToast,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -53,7 +70,7 @@ export function CommandPalette({
   const items: CommandItem[] = useMemo(() => {
     const jumpTo = (id: string) => {
       onClose();
-      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      onNavigateHome(`#${id}`);
     };
 
     return [
@@ -61,6 +78,7 @@ export function CommandPalette({
         id: 'action-cv-download',
         group: 'Actions',
         label: 'Request & Download Official CV PDF',
+        keywords: 'cv resume pdf download',
         hint: 'Email gated',
         icon: 'download',
         action: () => {
@@ -72,6 +90,7 @@ export function CommandPalette({
         id: 'action-cv-owner',
         group: 'Actions',
         label: 'Open Owner CV Approval Portal',
+        keywords: 'owner approvals passcode admin',
         hint: 'Approvals',
         icon: 'shield',
         action: () => {
@@ -83,6 +102,7 @@ export function CommandPalette({
         id: 'action-resume',
         group: 'Actions',
         label: 'View Printable Curriculum Vitae Summary',
+        keywords: 'print resume summary cv',
         hint: 'Print View',
         icon: 'resume',
         action: () => {
@@ -94,6 +114,7 @@ export function CommandPalette({
         id: 'action-theme',
         group: 'Actions',
         label: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`,
+        keywords: 'dark light theme appearance color',
         hint: 'Theme',
         icon: 'theme',
         action: () => {
@@ -105,13 +126,15 @@ export function CommandPalette({
         id: 'action-copy-email',
         group: 'Actions',
         label: `Copy Email (${profile.email})`,
+        keywords: 'email copy contact clipboard',
         hint: 'Clipboard',
         icon: 'copy',
         action: async () => {
           try {
             await navigator.clipboard.writeText(profile.email);
+            onToast(`Copied ${profile.email} to clipboard`, 'success');
           } catch {
-            // ignore clipboard rejection
+            onToast('Clipboard permission unavailable.', 'error');
           }
           onClose();
         },
@@ -119,7 +142,8 @@ export function CommandPalette({
       {
         id: 'nav-about',
         group: 'Sections',
-        label: 'Jump to About Me & Academic Foundation',
+        label: 'Jump to About Me & Engineering Pillars',
+        keywords: 'about bio background ucu',
         hint: '#about',
         icon: 'nav',
         action: () => jumpTo('about'),
@@ -127,7 +151,8 @@ export function CommandPalette({
       {
         id: 'nav-stack',
         group: 'Sections',
-        label: 'Jump to Technical Skills (Categories A–H) & CLI',
+        label: 'Jump to Technical Skills (8 Categories) & CLI',
+        keywords: 'skills stack cli terminal languages networking linux security',
         hint: '#stack',
         icon: 'nav',
         action: () => jumpTo('stack'),
@@ -135,7 +160,8 @@ export function CommandPalette({
       {
         id: 'nav-work',
         group: 'Sections',
-        label: 'Jump to Projects & Homelab Case Studies',
+        label: 'Jump to Featured Projects & Case Studies',
+        keywords: 'projects portfolio case studies work',
         hint: '#work',
         icon: 'nav',
         action: () => jumpTo('work'),
@@ -144,6 +170,7 @@ export function CommandPalette({
         id: 'nav-certifications',
         group: 'Sections',
         label: 'Jump to Certifications & Learning Roadmap',
+        keywords: 'certifications training ccna security+ roadmap',
         hint: '#certifications',
         icon: 'nav',
         action: () => jumpTo('certifications'),
@@ -151,23 +178,17 @@ export function CommandPalette({
       {
         id: 'nav-experience',
         group: 'Sections',
-        label: 'Jump to Experience & Leadership',
+        label: 'Jump to Experience, Leadership & Education',
+        keywords: 'experience education coursework leadership',
         hint: '#experience',
         icon: 'nav',
         action: () => jumpTo('experience'),
       },
       {
-        id: 'nav-education',
-        group: 'Sections',
-        label: 'Jump to Education & Coursework',
-        hint: '#education',
-        icon: 'nav',
-        action: () => jumpTo('education'),
-      },
-      {
         id: 'nav-open-source',
         group: 'Sections',
-        label: 'Jump to GitHub & Developer Activity',
+        label: 'Jump to GitHub & Open-Source Repositories',
+        keywords: 'github repos open source',
         hint: '#open-source',
         icon: 'nav',
         action: () => jumpTo('open-source'),
@@ -176,6 +197,7 @@ export function CommandPalette({
         id: 'nav-services',
         group: 'Sections',
         label: 'Jump to Services',
+        keywords: 'services freelance support consulting',
         hint: '#services',
         icon: 'nav',
         action: () => jumpTo('services'),
@@ -183,15 +205,26 @@ export function CommandPalette({
       {
         id: 'nav-writing',
         group: 'Sections',
-        label: 'Jump to Blog & Technical Articles',
+        label: 'Jump to Technical Blog & Lab Notes',
+        keywords: 'blog articles writing notes',
         hint: '#writing',
         icon: 'nav',
         action: () => jumpTo('writing'),
       },
       {
+        id: 'nav-faq',
+        group: 'Sections',
+        label: 'Jump to Frequently Asked Questions',
+        keywords: 'faq questions internships availability',
+        hint: '#faq',
+        icon: 'nav',
+        action: () => jumpTo('faq'),
+      },
+      {
         id: 'nav-contact',
         group: 'Sections',
         label: 'Jump to Contact Me',
+        keywords: 'contact email message phone',
         hint: '#contact',
         icon: 'nav',
         action: () => jumpTo('contact'),
@@ -200,6 +233,7 @@ export function CommandPalette({
         id: `project-${project.id}`,
         group: 'Projects',
         label: project.title,
+        keywords: `${project.category} ${project.summary} ${project.stack.join(' ')}`,
         hint: `${project.status} · ${project.category}`,
         icon: 'project' as const,
         action: () => {
@@ -211,6 +245,7 @@ export function CommandPalette({
         id: `article-${article.id}`,
         group: 'Articles',
         label: article.title,
+        keywords: `${article.topic} ${article.excerpt}`,
         hint: `${article.topic} · ${article.readTime}`,
         icon: 'article' as const,
         action: () => {
@@ -218,26 +253,47 @@ export function CommandPalette({
           onSelectArticle(article);
         },
       })),
+      ...SKILL_GROUPS.map((group) => ({
+        id: `skill-${group.id}`,
+        group: 'Skills',
+        label: `${group.title}`,
+        keywords: `${group.description} ${group.items.map((i) => `${i.name} ${i.focus}`).join(' ')}`,
+        hint: `${group.items.length} skills`,
+        icon: 'skill' as const,
+        action: () => jumpTo('stack'),
+      })),
+      ...FAQ_ITEMS.map((faq) => ({
+        id: `faq-${faq.id}`,
+        group: 'FAQ',
+        label: faq.question,
+        keywords: faq.answer,
+        hint: 'FAQ',
+        icon: 'faq' as const,
+        action: () => jumpTo('faq'),
+      })),
     ];
   }, [
     theme,
     profile,
     onClose,
     onToggleTheme,
+    onNavigateHome,
     onOpenResume,
     onOpenCvAccess,
     onSelectProject,
     onSelectArticle,
+    onToast,
   ]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return items;
+    if (!q) return items.slice(0, 22);
     return items.filter(
       (item) =>
         item.label.toLowerCase().includes(q) ||
         item.group.toLowerCase().includes(q) ||
-        item.hint.toLowerCase().includes(q)
+        item.hint.toLowerCase().includes(q) ||
+        item.keywords.toLowerCase().includes(q)
     );
   }, [items, query]);
 
@@ -245,7 +301,7 @@ export function CommandPalette({
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 20);
+      window.setTimeout(() => inputRef.current?.focus(), 20);
     }
   }, [isOpen]);
 
@@ -280,25 +336,29 @@ export function CommandPalette({
   const renderIcon = (icon: CommandItem['icon']) => {
     switch (icon) {
       case 'project':
-        return <FolderGit2 className="h-4 w-4 text-zinc-400" />;
+        return <FolderGit2 className="h-4 w-4 text-accent" />;
       case 'article':
-        return <BookOpen className="h-4 w-4 text-zinc-400" />;
+        return <BookOpen className="h-4 w-4 text-accent-cyan" />;
+      case 'skill':
+        return <Cpu className="h-4 w-4 text-ink-muted" />;
+      case 'faq':
+        return <HelpCircle className="h-4 w-4 text-ink-muted" />;
       case 'resume':
-        return <FileText className="h-4 w-4 text-zinc-400" />;
+        return <FileText className="h-4 w-4 text-ink-muted" />;
       case 'download':
-        return <Download className="h-4 w-4 text-[#2563EB] dark:text-[#3B82F6]" />;
+        return <Download className="h-4 w-4 text-accent" />;
       case 'shield':
-        return <ShieldCheck className="h-4 w-4 text-zinc-400" />;
+        return <ShieldCheck className="h-4 w-4 text-ink-muted" />;
       case 'copy':
-        return <Copy className="h-4 w-4 text-zinc-400" />;
+        return <Copy className="h-4 w-4 text-ink-muted" />;
       case 'theme':
         return theme === 'dark' ? (
-          <Sun className="h-4 w-4 text-zinc-400" />
+          <Sun className="h-4 w-4 text-ink-muted" />
         ) : (
-          <Moon className="h-4 w-4 text-zinc-400" />
+          <Moon className="h-4 w-4 text-ink-muted" />
         );
       default:
-        return <ArrowRight className="h-4 w-4 text-zinc-400" />;
+        return <ArrowRight className="h-4 w-4 text-ink-muted" />;
     }
   };
 
@@ -306,33 +366,33 @@ export function CommandPalette({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Command palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-zinc-950/60 px-4 pt-20 backdrop-blur-sm"
+      aria-label="Full-site search and command palette"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 px-4 pt-16 backdrop-blur-sm sm:pt-20"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-zinc-200 px-4 py-3.5 dark:border-zinc-800">
-          <Search className="h-4 w-4 text-zinc-400 shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3.5">
+          <Search className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects, articles, sections, or actions..."
-            className="w-full bg-transparent text-sm text-zinc-950 placeholder-zinc-400 focus:outline-none dark:text-zinc-50 dark:placeholder-zinc-500"
+            placeholder="Search projects, articles, skills, FAQs, or actions..."
+            className="w-full bg-transparent text-sm text-ink placeholder:text-ink-muted focus:outline-none"
           />
-          <kbd className="rounded border border-zinc-200 px-1.5 py-0.5 font-mono text-[11px] text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+          <kbd className="rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink-muted">
             ESC
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2">
+        <div className="max-h-96 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-400">
-              No matching commands found.
+            <p className="py-8 text-center text-sm text-ink-muted">
+              No matching pages, projects, skills, or actions found.
             </p>
           ) : (
             filtered.map((item, idx) => {
@@ -345,21 +405,26 @@ export function CommandPalette({
                   onClick={item.action}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-zinc-100 text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50'
-                      : 'text-zinc-700 dark:text-zinc-300'
+                      ? 'bg-surface-secondary text-ink'
+                      : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {renderIcon(item.icon)}
                     <span className="truncate text-sm font-medium">{item.label}</span>
                   </div>
-                  <span className="font-mono text-xs text-zinc-400 whitespace-nowrap shrink-0">
+                  <span className="font-mono text-xs text-ink-muted whitespace-nowrap shrink-0">
                     {item.hint}
                   </span>
                 </button>
               );
             })
           )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-line bg-surface-secondary/50 px-4 py-2 font-mono text-[11px] text-ink-muted">
+          <span>↑↓ Navigate · Enter Open</span>
+          <span>Ctrl+K / ⌘K</span>
         </div>
       </div>
     </div>

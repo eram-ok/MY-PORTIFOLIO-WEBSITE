@@ -4,15 +4,13 @@ export function ServicesSection() {
   return (
     <section
       id="services"
-      className="border-t border-zinc-200 bg-zinc-100/50 py-20 dark:border-zinc-800 dark:bg-zinc-950/60"
+      className="border-t border-line bg-surface-secondary/50 py-20"
     >
       <div className="mx-auto max-w-6xl px-6">
         <div className="max-w-2xl">
-          <p className="text-sm font-medium text-[#2563EB] dark:text-[#3B82F6]">
-            Services
-          </p>
+          <p className="text-sm font-semibold text-accent">Services</p>
           <h2
-            className="mt-2 font-display text-3xl font-semibold tracking-tight text-zinc-950 sm:text-4xl dark:text-zinc-50"
+            className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
             style={{ textWrap: 'balance' }}
           >
             How I can help your team or project.
@@ -23,21 +21,21 @@ export function ServicesSection() {
           {SERVICES.map((service, index) => (
             <div
               key={service.id}
-              className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900/60"
+              className="card-surface flex flex-col justify-between rounded-2xl p-6"
             >
               <div>
-                <p className="font-mono text-xs text-[#2563EB] tabular-nums dark:text-[#3B82F6]">
+                <p className="font-mono text-xs font-semibold text-accent tabular-nums">
                   0{index + 1}.
                 </p>
-                <h3 className="mt-2 font-display text-lg font-semibold text-zinc-950 dark:text-zinc-50">
+                <h3 className="mt-2 font-display text-lg font-semibold text-ink">
                   {service.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
                   {service.description}
                 </p>
               </div>
 
-              <p className="mt-5 border-t border-zinc-100 pt-3 font-mono text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+              <p className="mt-5 border-t border-line pt-3 font-mono text-xs text-ink-muted">
                 {service.deliverables}
               </p>
             </div>

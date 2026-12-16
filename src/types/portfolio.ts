@@ -1,9 +1,11 @@
 export type ProjectCategory =
   | 'All'
-  | 'Full-Stack'
+  | 'Web Development'
+  | 'Backend Development'
   | 'Networking'
-  | 'Linux & Systems'
-  | 'Self-Hosted';
+  | 'Cybersecurity'
+  | 'Linux & Infrastructure'
+  | 'Other';
 
 export type ProjectStatus = 'Completed' | 'In Progress' | 'Experimental';
 
@@ -12,17 +14,26 @@ export interface ProjectMetric {
   value: string;
 }
 
+export interface ProjectGalleryItem {
+  src: string;
+  alt: string;
+  caption: string;
+}
+
 export interface Project {
   id: string;
   title: string;
   category: Exclude<ProjectCategory, 'All'>;
+  secondaryCategories?: Exclude<ProjectCategory, 'All'>[];
   status: ProjectStatus;
   year: string;
+  lastUpdated: string;
   summary: string;
   role: string;
   stack: string[];
   image?: string;
   imageAlt?: string;
+  gallery?: ProjectGalleryItem[];
   featured?: boolean;
   repoUrl: string;
   liveUrl?: string;
@@ -66,7 +77,7 @@ export interface CertificateItem {
   title: string;
   issuer: string;
   date: string;
-  status: 'Completed' | 'In Progress' | 'Student Benefit';
+  status: 'Completed' | 'In Progress' | 'Academic Standing';
   credentialId?: string;
   verificationUrl?: string;
   note?: string;
@@ -87,7 +98,14 @@ export interface RefereeItem {
   phone: string;
 }
 
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
 export interface ArticleSection {
+  id: string;
   heading: string;
   paragraphs: string[];
   code?: {
@@ -102,37 +120,63 @@ export interface Article {
   title: string;
   topic: 'Networking' | 'Linux & Systems' | 'Cybersecurity' | 'Software Development';
   publishedAt: string;
+  lastUpdated: string;
   readTime: string;
   excerpt: string;
   sections: ArticleSection[];
 }
 
 export interface SkillGroup {
+  id: string;
   code: string;
   title: string;
+  icon:
+    | 'code'
+    | 'layout'
+    | 'server'
+    | 'database'
+    | 'network'
+    | 'shield'
+    | 'terminal'
+    | 'container';
   description: string;
   items: {
     name: string;
-    level: 'Proficient' | 'Intermediate' | 'Familiar' | 'Beginner';
     focus: string;
   }[];
 }
 
-export interface OpenSourcePackage {
+export interface GitHubRepoItem {
+  id: number;
+  name: string;
+  description: string | null;
+  htmlUrl: string;
+  homepage: string | null;
+  language: string | null;
+  stars: number;
+  forks: number;
+  updatedAt: string;
+  topics: string[];
+}
+
+export interface GitHubProfileSummary {
+  login: string;
+  name: string | null;
+  bio: string | null;
+  publicRepos: number;
+  followers: number;
+  following: number;
+  htmlUrl: string;
+}
+
+export interface OpenSourceLabFallback {
   name: string;
   language: string;
-  registry: 'github' | 'cisco-lab' | 'linux-lab';
   repoUrl: string;
   installCmd: string;
   description: string;
   highlights: string;
   status: string;
-}
-
-export interface ContributionDay {
-  date: string;
-  count: number;
-  level: 0 | 1 | 2 | 3 | 4;
 }
 
 export interface SocialLinks {
@@ -153,8 +197,21 @@ export interface ProfileData {
   availability: string;
   availabilityItems: string[];
   heroImage: string;
-  resumePdfDataUrl?: string;
-  resumeFileName?: string;
+  lastUpdated: string;
   socials: SocialLinks;
-  heroMetrics: { value: string; label: string }[];
+  heroMetrics: { value: string; numericValue?: number; suffix?: string; decimals?: number; label: string }[];
+}
+
+export interface CookiePreferences {
+  essential: true;
+  analytics: boolean;
+  updatedAt: string;
+}
+
+export interface UtmAttribution {
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  landing_path?: string;
 }

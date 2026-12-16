@@ -1,67 +1,161 @@
-import { Check, Copy, Github, Instagram, Linkedin, Mail, Phone, Send, Shield, Twitter, UserCheck } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Github,
+  Instagram,
+  Linkedin,
+  Loader2,
+  Mail,
+  Phone,
+  Send,
+  Shield,
+  Twitter,
+  UserCheck,
+} from 'lucide-react';
 import { FormEvent, useRef, useState } from 'react';
 import { REFEREES } from '../data/portfolioData';
 import { ProfileData } from '../types/portfolio';
+import { getConsentedUtmAttribution } from '../utils/consent';
 
 interface TestimonialsAndContactProps {
   profile: ProfileData;
+  onToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
-export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps) {
+interface ContactFieldErrors {
+  name?: string;
+  email?: string;
+  subject?: string;
+  message?: string;
+  humanCheck?: string;
+}
+
+export function TestimonialsAndContact({ profile, onToast }: TestimonialsAndContactProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('Internship / Industrial Training');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  // Anti-spam protections: hidden honeypot + simple human verification + timing guard
+  // Anti-spam protections: hidden honeypot + human check + timing guard
   const [honeypot, setHoneypot] = useState('');
   const [humanCheck, setHumanCheck] = useState('');
   const formLoadedAt = useRef<number>(Date.now());
 
+  const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<ContactFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [shakeTrigger, setShakeTrigger] = useState(0);
+  const [showMailtoFallback, setShowMailtoFallback] = useState(false);
+
+  const triggerShake = () => {
+    setShakeTrigger((prev) => prev + 1);
+  };
 
   const handleCopyEmail = async () => {
     try {
       await navigator.clipboard.writeText(profile.email);
       setCopiedEmail(true);
-      setTimeout(() => setCopiedEmail(false), 1800);
+      onToast(`Copied ${profile.email} to clipboard`, 'success');
+      window.setTimeout(() => setCopiedEmail(false), 1800);
     } catch {
-      setCopiedEmail(false);
+      onToast('Clipboard permission unavailable in this browser.', 'error');
     }
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const validateFields = (): ContactFieldErrors => {
+    const errors: ContactFieldErrors = {};
+    if (!name.trim() || name.trim().length < 2) {
+      errors.name = 'Please enter your name (at least 2 characters).';
+    }
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      errors.email = 'Please enter a valid email address.';
+    }
+    if (!subject.trim() || subject.trim().length < 3) {
+      errors.subject = 'Please include a short subject line.';
+    }
+    if (!message.trim() || message.trim().length < 10) {
+      errors.message = 'Please write at least 10 characters so I have enough context to reply.';
+    }
+    if (humanCheck.trim() !== '7') {
+      errors.humanCheck = 'Enter 7 to verify you are human (3 + 4 = 7).';
+    }
+    return errors;
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
 
     if (honeypot.trim().length > 0) {
-      setError('Submission blocked by spam protection.');
+      setFormError('Submission blocked by spam protection.');
+      triggerShake();
       return;
     }
 
     if (Date.now() - formLoadedAt.current < 1500) {
-      setError('Please take a moment to review your message before sending.');
+      setFormError('Please take a moment to review your message before sending.');
+      triggerShake();
       return;
     }
 
-    if (!name.trim() || !email.trim() || !subject.trim() || !message.trim()) {
-      setError('Please enter your name, email address, subject, and message.');
+    const errors = validateFields();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setFormError('Please fix the highlighted fields below.');
+      triggerShake();
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Please enter a valid email address.');
-      return;
-    }
+    setFormError(null);
+    setShowMailtoFallback(false);
+    setSending(true);
 
-    if (humanCheck.trim() !== '7') {
-      setError('Please answer the quick verification question (3 + 4 = 7) to prevent spam.');
-      return;
-    }
+    try {
+      const utm = getConsentedUtmAttribution();
+      const response = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim(),
+          topic,
+          subject: subject.trim(),
+          message: message.trim(),
+          honeypot,
+          humanCheck: humanCheck.trim(),
+          ...(utm ? { utm } : {}),
+        }),
+      });
 
-    setError(null);
-    setSubmitted(true);
+      const payload = (await response.json().catch(() => ({}))) as {
+        sent?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.sent) {
+        const errMsg =
+          payload.error || 'Could not send email automatically right now. Please try again.';
+        setFormError(errMsg);
+        triggerShake();
+        if (response.status >= 500) {
+          setShowMailtoFallback(true);
+        }
+        onToast('Unable to deliver email automatically. See details below.', 'error');
+        return;
+      }
+
+      setSubmitted(true);
+      setFieldErrors({});
+      onToast(`Message sent directly to ${profile.name}`, 'success');
+    } catch {
+      setFormError('Network error while sending your message. Please try again or use your email app.');
+      setShowMailtoFallback(true);
+      triggerShake();
+      onToast('Network error while sending message.', 'error');
+    } finally {
+      setSending(false);
+    }
   };
 
   const socialItems = [
@@ -71,21 +165,22 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
     { label: 'X / Twitter', href: profile.socials.x, icon: Twitter },
   ].filter((item) => Boolean(item.href && item.href.trim()));
 
+  const inputBaseClass =
+    'mt-1.5 w-full rounded-lg border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2';
+
   return (
     <>
       {/* Referees */}
-      <section className="border-t border-zinc-200 bg-zinc-100/50 py-16 dark:border-zinc-800 dark:bg-zinc-950/60">
+      <section className="border-t border-line bg-surface-secondary/50 py-16">
         <div className="mx-auto max-w-6xl px-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-[#2563EB] dark:text-[#3B82F6]">
-                References
-              </p>
-              <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight text-zinc-950 sm:text-3xl dark:text-zinc-50">
+              <p className="text-sm font-semibold text-accent">References</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
                 Character &amp; professional referees.
               </h2>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs text-ink-muted">
               Available for academic, internship, and entry-level verification
             </p>
           </div>
@@ -94,19 +189,19 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
             {REFEREES.map((ref) => (
               <div
                 key={ref.id}
-                className="flex items-start gap-4 rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900/60"
+                className="card-surface flex items-start gap-4 rounded-2xl p-6"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-[#2563EB] dark:border-zinc-800 dark:bg-zinc-950 dark:text-[#3B82F6]">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-secondary text-accent">
                   <UserCheck className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <p className="font-display text-base font-semibold text-zinc-950 dark:text-zinc-50">
+                  <p className="font-display text-base font-semibold text-ink">
                     {ref.name}
                   </p>
-                  <p className="mt-0.5 text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-0.5 text-sm text-ink-secondary">
                     {ref.role} · {ref.organization}
                   </p>
-                  <p className="mt-1.5 font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+                  <p className="mt-1.5 font-mono text-xs text-ink-muted tabular-nums">
                     {ref.phone}
                   </p>
                 </div>
@@ -117,35 +212,31 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
       </section>
 
       {/* Contact Section */}
-      <section id="contact" className="border-t border-zinc-200 py-20 dark:border-zinc-800">
+      <section id="contact" className="border-t border-line py-20">
         <div className="mx-auto max-w-6xl px-6">
           <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">
             <div className="space-y-6 lg:col-span-5">
               <div>
-                <p className="text-sm font-medium text-[#2563EB] dark:text-[#3B82F6]">
-                  Contact Me
-                </p>
+                <p className="text-sm font-semibold text-accent">Contact Me</p>
                 <h2
-                  className="mt-2 font-display text-3xl font-semibold tracking-tight text-zinc-950 sm:text-4xl dark:text-zinc-50"
+                  className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
                   style={{ textWrap: 'balance' }}
                 >
                   Let&apos;s connect.
                 </h2>
-                <p className="mt-4 text-base leading-relaxed text-zinc-600 dark:text-zinc-400">
+                <p className="mt-4 text-base leading-relaxed text-ink-secondary">
                   {profile.availability}. Reach out for internships, software projects, IT support,
                   networking labs, or technical collaborations.
                 </p>
               </div>
 
-              <div className="space-y-4 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+              <div className="space-y-4 border-t border-line pt-6">
                 <div>
-                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    Direct Email
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">Direct Email</p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-3">
                     <a
                       href={`mailto:${profile.email}`}
-                      className="font-mono text-sm font-medium text-zinc-950 underline-offset-4 hover:text-[#2563EB] hover:underline dark:text-zinc-100 dark:hover:text-[#3B82F6]"
+                      className="font-mono text-sm font-medium text-ink underline-offset-4 hover:text-accent hover:underline"
                     >
                       {profile.email}
                     </a>
@@ -153,11 +244,11 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                       type="button"
                       onClick={handleCopyEmail}
                       aria-label="Copy email address"
-                      className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-xs text-zinc-600 transition-colors hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-xs text-ink-secondary transition-colors hover:border-accent hover:text-accent cursor-pointer"
                     >
                       {copiedEmail ? (
                         <>
-                          <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                          <Check className="h-3 w-3 text-emerald-500" />
                           <span>Copied</span>
                         </>
                       ) : (
@@ -171,32 +262,24 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    Phone
-                  </p>
-                  <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm text-zinc-800 tabular-nums dark:text-zinc-200">
-                    <Phone className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
+                  <p className="text-xs font-medium text-ink-muted">Phone</p>
+                  <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-sm text-ink tabular-nums">
+                    <Phone className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                     <span>{profile.phone}</span>
                   </p>
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    Location &amp; Timezone
-                  </p>
-                  <p className="mt-1 text-sm text-zinc-800 dark:text-zinc-200">
-                    {profile.location}
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">Location &amp; Timezone</p>
+                  <p className="mt-1 text-sm text-ink">{profile.location}</p>
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
-                    Quick Connect Links
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">Quick Connect Links</p>
                   <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
                     <a
                       href={`mailto:${profile.email}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-[#3B82F6] dark:hover:text-[#3B82F6]"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
                     >
                       <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Email</span>
@@ -209,7 +292,7 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           href={item.href}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-[#3B82F6] dark:hover:text-[#3B82F6]"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent"
                         >
                           <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{item.label}</span>
@@ -222,34 +305,27 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
             </div>
 
             <div className="lg:col-span-7">
-              <div className="rounded-2xl border border-zinc-200 bg-white p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900/60">
+              <div
+                key={shakeTrigger}
+                className={`card-surface rounded-2xl p-6 sm:p-8 ${
+                  shakeTrigger > 0 && formError ? 'animate-shake' : ''
+                }`}
+              >
                 {submitted ? (
                   <div className="space-y-4 py-8 text-center">
-                    <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                    <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                       <Check className="h-6 w-6" />
                     </div>
-                    <h3 className="font-display text-xl font-semibold text-zinc-950 dark:text-zinc-50">
-                      Inquiry prepared for {profile.name}
+                    <h3 className="font-display text-xl font-semibold text-ink">
+                      Message sent to {profile.name}
                     </h3>
-                    <p className="mx-auto max-w-md text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                      Thank you, {name}. Your message regarding{' '}
-                      <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                        {subject}
-                      </span>{' '}
-                      is ready to send via your email client.
+                    <p className="mx-auto max-w-md text-sm leading-relaxed text-ink-secondary">
+                      Thank you, {name}. Your email regarding{' '}
+                      <span className="font-medium text-ink">{subject}</span> has been delivered
+                      directly. I&apos;ll reply to{' '}
+                      <span className="font-medium text-ink">{email}</span> soon.
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                      <a
-                        href={`mailto:${profile.email}?subject=${encodeURIComponent(
-                          `[${topic}] ${subject} — ${name}`
-                        )}&body=${encodeURIComponent(
-                          `Name: ${name}\nEmail: ${email}\nCategory: ${topic}\n\n${message}`
-                        )}`}
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8] dark:bg-[#3B82F6]"
-                      >
-                        <Mail className="h-4 w-4" />
-                        <span>Open in Mail App</span>
-                      </a>
                       <button
                         type="button"
                         onClick={() => {
@@ -257,8 +333,9 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           setMessage('');
                           setSubject('');
                           setHumanCheck('');
+                          setShowMailtoFallback(false);
                         }}
-                        className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+                        className="rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent cursor-pointer"
                       >
                         Send Another Note
                       </button>
@@ -286,7 +363,7 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                       <div>
                         <label
                           htmlFor="contact-name"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          className="block text-xs font-medium text-ink-secondary"
                         >
                           Your Name
                         </label>
@@ -295,16 +372,35 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           type="text"
                           required
                           value={name}
-                          onChange={(e) => setName(e.target.value)}
+                          onChange={(e) => {
+                            setName(e.target.value);
+                            if (fieldErrors.name) {
+                              setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.name)}
+                          aria-describedby={fieldErrors.name ? 'contact-name-error' : undefined}
                           placeholder="Sarah Namukasa"
-                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-zinc-950 placeholder-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder-zinc-500"
+                          className={`${inputBaseClass} ${
+                            fieldErrors.name
+                              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                              : 'border-line focus:border-accent focus:ring-accent/20'
+                          }`}
                         />
+                        {fieldErrors.name && (
+                          <p
+                            id="contact-name-error"
+                            className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                          >
+                            {fieldErrors.name}
+                          </p>
+                        )}
                       </div>
 
                       <div>
                         <label
                           htmlFor="contact-email"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          className="block text-xs font-medium text-ink-secondary"
                         >
                           Email Address
                         </label>
@@ -313,10 +409,29 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           type="email"
                           required
                           value={email}
-                          onChange={(e) => setEmail(e.target.value)}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            if (fieldErrors.email) {
+                              setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.email)}
+                          aria-describedby={fieldErrors.email ? 'contact-email-error' : undefined}
                           placeholder="sarah@company.com"
-                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-zinc-950 placeholder-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder-zinc-500"
+                          className={`${inputBaseClass} ${
+                            fieldErrors.email
+                              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                              : 'border-line focus:border-accent focus:ring-accent/20'
+                          }`}
                         />
+                        {fieldErrors.email && (
+                          <p
+                            id="contact-email-error"
+                            className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                          >
+                            {fieldErrors.email}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -324,7 +439,7 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                       <div>
                         <label
                           htmlFor="contact-topic"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          className="block text-xs font-medium text-ink-secondary"
                         >
                           Category
                         </label>
@@ -332,7 +447,7 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           id="contact-topic"
                           value={topic}
                           onChange={(e) => setTopic(e.target.value)}
-                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-zinc-950 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+                          className={`${inputBaseClass} border-line focus:border-accent focus:ring-accent/20`}
                         >
                           <option>Internship / Industrial Training</option>
                           <option>Full-Stack Web Development</option>
@@ -345,7 +460,7 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                       <div>
                         <label
                           htmlFor="contact-subject"
-                          className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          className="block text-xs font-medium text-ink-secondary"
                         >
                           Subject
                         </label>
@@ -354,17 +469,38 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           type="text"
                           required
                           value={subject}
-                          onChange={(e) => setSubject(e.target.value)}
+                          onChange={(e) => {
+                            setSubject(e.target.value);
+                            if (fieldErrors.subject) {
+                              setFieldErrors((prev) => ({ ...prev, subject: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.subject)}
+                          aria-describedby={
+                            fieldErrors.subject ? 'contact-subject-error' : undefined
+                          }
                           placeholder="Internship / Project inquiry"
-                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-zinc-950 placeholder-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder-zinc-500"
+                          className={`${inputBaseClass} ${
+                            fieldErrors.subject
+                              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                              : 'border-line focus:border-accent focus:ring-accent/20'
+                          }`}
                         />
+                        {fieldErrors.subject && (
+                          <p
+                            id="contact-subject-error"
+                            className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                          >
+                            {fieldErrors.subject}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div>
                       <label
                         htmlFor="contact-message"
-                        className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                        className="block text-xs font-medium text-ink-secondary"
                       >
                         Message
                       </label>
@@ -373,19 +509,38 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                         rows={4}
                         required
                         value={message}
-                        onChange={(e) => setMessage(e.target.value)}
+                        onChange={(e) => {
+                          setMessage(e.target.value);
+                          if (fieldErrors.message) {
+                            setFieldErrors((prev) => ({ ...prev, message: undefined }));
+                          }
+                        }}
+                        aria-invalid={Boolean(fieldErrors.message)}
+                        aria-describedby={fieldErrors.message ? 'contact-message-error' : undefined}
                         placeholder="Share details about the opportunity, project scope, or timeline..."
-                        className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2.5 text-sm text-zinc-950 placeholder-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder-zinc-500"
+                        className={`${inputBaseClass} ${
+                          fieldErrors.message
+                            ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                            : 'border-line focus:border-accent focus:ring-accent/20'
+                        }`}
                       />
+                      {fieldErrors.message && (
+                        <p
+                          id="contact-message-error"
+                          className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                        >
+                          {fieldErrors.message}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-end justify-between gap-4">
-                      <div className="w-full sm:w-56">
+                      <div className="w-full sm:w-60">
                         <label
                           htmlFor="contact-human-check"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary"
                         >
-                          <Shield className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#3B82F6]" aria-hidden="true" />
+                          <Shield className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                           <span>Spam check: What is 3 + 4?</span>
                         </label>
                         <input
@@ -394,25 +549,66 @@ export function TestimonialsAndContact({ profile }: TestimonialsAndContactProps)
                           inputMode="numeric"
                           required
                           value={humanCheck}
-                          onChange={(e) => setHumanCheck(e.target.value)}
+                          onChange={(e) => {
+                            setHumanCheck(e.target.value);
+                            if (fieldErrors.humanCheck) {
+                              setFieldErrors((prev) => ({ ...prev, humanCheck: undefined }));
+                            }
+                          }}
+                          aria-invalid={Boolean(fieldErrors.humanCheck)}
+                          aria-describedby={
+                            fieldErrors.humanCheck ? 'contact-human-error' : undefined
+                          }
                           placeholder="Enter answer"
-                          className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-[#FAFAFA] px-3.5 py-2 text-sm text-zinc-950 placeholder-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50 dark:placeholder-zinc-500"
+                          className={`mt-1.5 w-full rounded-lg border bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 ${
+                            fieldErrors.humanCheck
+                              ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500/20'
+                              : 'border-line focus:border-accent focus:ring-accent/20'
+                          }`}
                         />
+                        {fieldErrors.humanCheck && (
+                          <p
+                            id="contact-human-error"
+                            className="mt-1 text-xs text-rose-600 dark:text-rose-400"
+                          >
+                            {fieldErrors.humanCheck}
+                          </p>
+                        )}
                       </div>
 
                       <button
                         type="submit"
-                        className="inline-flex items-center gap-2 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#1D4ED8] dark:bg-[#3B82F6] dark:hover:bg-[#2563EB] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                        disabled={sending}
+                        className="inline-flex items-center gap-2 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
-                        <Send className="h-4 w-4" aria-hidden="true" />
-                        <span>Send Message</span>
+                        {sending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                        )}
+                        <span>{sending ? 'Sending...' : 'Send Message'}</span>
                       </button>
                     </div>
 
-                    {error && (
-                      <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                        {error}
-                      </p>
+                    {formError && (
+                      <div className="space-y-2 rounded-lg border border-rose-500/30 bg-rose-500/5 px-3.5 py-2.5">
+                        <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+                          {formError}
+                        </p>
+                        {showMailtoFallback && (
+                          <a
+                            href={`mailto:${profile.email}?subject=${encodeURIComponent(
+                              `[${topic}] ${subject} — ${name}`
+                            )}&body=${encodeURIComponent(
+                              `Name: ${name}\nEmail: ${email}\nCategory: ${topic}\n\n${message}`
+                            )}`}
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+                          >
+                            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Open in Mail App instead</span>
+                          </a>
+                        )}
+                      </div>
                     )}
                   </form>
                 )}
